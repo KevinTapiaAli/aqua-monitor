@@ -1,5 +1,20 @@
 # Aqua Monitor — Monitoreo ambiental IoT
 
+## Android y funcionamiento con power bank — 7 de diciembre de 2026
+
+Se integra el PR #2 de Diego (`aqua-android-graficas`): aplicación Android 8+ con sesión del sitio, estaciones autorizadas y gráficas de temperatura, luz y gas. Consulta cada diez segundos e incluye treinta minutos de historial. La app publicada v0.2 muestra luz y gas en ADC; la web ofrece además sus interpretaciones. No se presentan como valores calibrados ni concentración química.
+
+- [Instalar APK v0.2 publicada por Diego](https://github.com/diegocoaquira-source/aqua-monitor/releases/download/android-v0.2/Aqua-Monitor-graficas.apk).
+- [Código y compilación Android](android/README.md).
+- [Guía paso a paso: power bank, arranque y demostración](docs/ARRANQUE_AUTONOMO.md).
+- [Archivo main.py para el arranque automático](firmware/main.py).
+
+El ESP32 se alimenta por su puerto micro-USB desde una power bank con salida USB de **5 V**. Se cambia la fuente de alimentación, no el conector de la placa. No usar el cable USB-A a USB-A de la imagen ni alimentar 3V3 con 5V. El PC/Thonny pueden estar apagados; ESP32 y teléfono necesitan acceso a Internet, aunque no necesariamente la misma red.
+
+Instalar `main.py` requiere conectar la placa al PC una vez, respaldar su archivo anterior y guardar el nuevo en la raíz del dispositivo. Conservar `aqua_real.py` que ya lee correctamente, configuración y certificados. El nuevo arranque llama `ejecutar()` o `main()`, permite detenerlo con Ctrl+C y reintenta mediante reinicio ante una excepción no controlada. No protege frente a todos los bloqueos ni a cortes de energía; no reemplaza la reconexión del programa principal.
+
+La integración Android no añade tablas ni modifica el contrato de ingesta. Para observadores/privacidad, comprobar las migraciones existentes de noviembre antes de aplicarlas: no repetirlas. El despliegue web y el merge no instalan automáticamente código en un ESP32 ni una APK en el teléfono. La validación física sin PC y el inicio de sesión Android con datos recientes requieren esos dispositivos.
+
 ## Entrega actual — 25 de noviembre de 2026
 
 Alcance actual: **temperatura DS18B20, luz LDR y respuesta de gas MQ-135**, con OLED y RGB. No hay sensor de humedad instalado. `soil_adc` permanece como compatibilidad del contrato, sin eliminar históricos. La documentación histórica al final describe etapas anteriores, no el estado de esta entrega.

@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aqua Monitor</title>
+<style>
+  :root { color-scheme: light; font: 16px system-ui, sans-serif; background: #edf4f5; color: #17333e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  header { background: #102c3b; color: white; }
+  .top, main { max-width: 35rem; margin: 0 auto; padding: 1rem 1.1rem; }
+  .top, .reading, .station-head { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; }
+  .brand { font-size: 1.125rem; font-weight: 700; }
+  .logout { color: #c9eff5; font-size: 0.9rem; padding: 0.4rem; }
+  h1 { font-size: 1.55rem; margin: 0.35rem 0 1rem; }
+  label { font-weight: 600; display: block; margin-bottom: 0.35rem; }
+  select, button { font: inherit; color: inherit; }
+  select { padding: 0.7rem; min-height: 44px; width: 100%; border: 1px solid #9cb6bf; border-radius: 0.65rem; background: white; margin-bottom: 0.9rem; }
+  button { padding: 0.45rem 0.7rem; min-height: 44px; background: white; border: 1px solid #82a6b1; border-radius: 0.55rem; }
+  button:disabled { opacity: 0.65; }
+  .station-head, .sensor { background: white; border: 1px solid #c6d8de; border-radius: 0.8rem; padding: 0.85rem 0.9rem; }
+  .sensor { margin-bottom: 0.75rem; }
+  h2, p, figure { margin: 0; }
+  h2 { font-size: 1rem; font-weight: 650; }
+  .numbers { text-align: right; }
+  .chart { margin-top: 0.75rem; }
+  canvas { display: block; width: 100%; height: 8.25rem; }
+  .small { display: block; font-size: 0.82rem; font-weight: 400; color: #47636e; margin-top: 0.25rem; }
+  .value { font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #message:not(:empty) { background: #fff4e6; color: #6e3e17; margin: 0.75rem 0; padding: 0.75rem; border-radius: 0.55rem; }
+  :focus-visible { outline: 3px solid #1492ab; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<header><div class="top"><span class="brand">Aqua Monitor</span><a id="logout" class="logout" href="/_aquamonitor_android/salir" hidden>Salir</a></div></header>
+<main>
+  <h1>Lecturas de la estación</h1>
+  <div id="station-wrap" hidden><label for="station">Estación</label><select id="station"></select></div>
+  <div class="station-head">
+    <div><strong id="status" role="status">Conectando…</strong><span class="small" id="last">Última recepción · Sin registro</span></div>
+    <button id="refresh" type="button">Actualizar</button>
+  </div>
+  <p id="message" role="alert"></p>
+  <p class="small" style="margin:0.9rem 0 0.65rem">Historial de los últimos 30 minutos · Hora de Bolivia</p>
+  <section class="sensor">
+    <div class="reading"><div><h2>Temperatura</h2><span class="small">DS18B20</span></div><div class="numbers"><span class="value" id="temperature_c">—</span><span class="small" id="temperature_c-quality">Sin lectura</span></div></div>
+    <figure class="chart"><canvas id="temperature_c-chart" role="img" aria-label="Historial de temperatura"></canvas><figcaption class="small" id="temperature_c-point"></figcaption></figure>
+  </section>
+  <section class="sensor">
+    <div class="reading"><div><h2>Luz</h2><span class="small">LDR</span></div><div class="numbers"><span class="value" id="light_adc">—</span><span class="small" id="light_adc-quality">Sin lectura</span></div></div>
+    <figure class="chart"><canvas id="light_adc-chart" role="img" aria-label="Historial de luz"></canvas><figcaption class="small" id="light_adc-point"></figcaption></figure>
+  </section>
+  <section class="sensor">
+    <div class="reading"><div><h2>Respuesta a gases</h2><span class="small">MQ-135</span></div><div class="numbers"><span class="value" id="gas_adc">—</span><span class="small" id="gas_adc-quality">Sin lectura</span></div></div>
+    <figure class="chart"><canvas id="gas_adc-chart" role="img" aria-label="Historial de la respuesta a gases"></canvas><figcaption class="small" id="gas_adc-point"></figcaption></figure>
+  </section>
+</main>
+<script>
+  "use strict";
+  const station = document.getElementById("station");
+  const stationWrap = document.getElementById("station-wrap");
+  const logout = document.getElementById("logout");
+  const refreshButton = document.getElementById("refresh");
+  const status = document.getElementById("status");
+  const message = document.getElementById("message");
+  const last = document.getElementById("last");
+  const date = new Intl.DateTimeFormat("es-BO", { dateStyle: "short", timeStyle: "medium", timeZone: "America/La_Paz" });
+  const clock = new Intl.DateTimeFormat("es-BO", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/La_Paz" });
+  const pointClock = new Intl.DateTimeFormat("es-BO", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "America/La_Paz" });
+  const qualityLabels = { ok: "Lectura válida", uncalibrated: "Lectura original", out_of_range: "Fuera de rango", sensor_error: "Error de sensor", missing: "Sin lectura" };
+  const expiration = Symbol("expired");
+  const sensors = [
+    { key: "temperature_c", unit: "°C", decimals: 1, color: "#a84319" },
+    { key: "light_adc", unit: "ADC", decimals: 0, color: "#146471" },
+    { key: "gas_adc", unit: "ADC", decimals: 0, color: "#5252a4" },
+  ].map(sensor => ({
+    ...sensor,
+    number: new Intl.NumberFormat("es-BO", { maximumFractionDigits: sensor.decimals }),
+    canvas: document.getElementById(sensor.key + "-chart"),
+    caption: document.getElementById(sensor.key + "-point"),
+  }));
+  const windowMs = 30 * 60_000;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  let rows = [];
+  let lastRow = null;
+  let chartEnd = Date.now();
+  let chartFrame = 0;
+  let gapMs = 30_000;
+  let active;
+  let poll;
+
+  async function query(path, signal) {
+    const response = await fetch("/api/v1/" + path, { credentials: "same-origin", cache: "no-store", signal });
+    if (response.status === 401) {
+      location.replace("/login");
+      throw expiration;
+    }
+    if (!response.ok) throw new Error("No se pudieron consultar las lecturas. Intenta actualizar.");
+    return (await response.json()).data;
+  }
+
+  function readingValue(row, { key, unit }) {
+    const quality = row?.quality?.[key];
+    if (quality !== "ok" && quality !== "uncalibrated") return null;
+    const original = row.raw?.[key];
+    const value = row[key] ?? (quality === "uncalibrated" && original?.unit === unit ? original.value : null);
+    return Number.isFinite(value) ? value : null;
+  }
+
+  function showReading(row) {
+    last.textContent = "Última recepción · " + (row?.received_at ? date.format(new Date(row.received_at)) : "Sin registro");
+    for (const sensor of sensors) {
+      const value = readingValue(row, sensor);
+      document.getElementById(sensor.key).textContent = value === null ? "—" : sensor.number.format(value) + " " + sensor.unit;
+      document.getElementById(sensor.key + "-quality").textContent = qualityLabels[row?.quality?.[sensor.key]] ?? "Sin lectura";
+    }
+  }
+
+  async function loadRecent(device, signal) {
+    const stationTime = Date.parse(device.last_received_at);
+    const until = Math.max(Date.now(), Number.isFinite(stationTime) ? stationTime : 0) + 1000;
+    const since = Math.max(until - windowMs, rows.at(-1)?.time ?? 0);
+    const params = new URLSearchParams({
+      device_id: device.id, from: new Date(since).toISOString(), to: new Date(until).toISOString(), limit: "500",
+    });
+    const received = [];
+    do {
+      const page = await query("measurements?" + params, signal);
+      received.push(...page.items);
+      if (!page.next_cursor) break;
+      params.set("cursor", page.next_cursor);
+    } while (!signal.aborted);
+    if (!received.length && !lastRow) {
+      const latest = await query("measurements/latest?device_id=" + encodeURIComponent(device.id), signal);
+      if (latest) received.push(latest);
+    }
+    return received;
+  }
+
+  function drawCharts(end, pulse = 0) {
+    const start = end - windowMs;
+    for (const sensor of sensors) {
+      const { canvas, caption, color, number, unit } = sensor;
+      const { width, height } = canvas.getBoundingClientRect();
+      if (width < 2 || height < 2) continue;
+      const scale = Math.min(devicePixelRatio || 1, 2);
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) continue;
+      ctx.scale(scale, scale);
+      ctx.font = "11px system-ui, sans-serif";
+      const points = rows.filter(row => row.time >= start)
+        .map(row => ({ ...row, value: readingValue(row, sensor) }));
+      const usable = points.filter(point => point.value !== null);
+      if (!usable.length) {
+        ctx.fillStyle = "#47636e";
+        ctx.textAlign = "center";
+        ctx.fillText("Sin lecturas en este periodo", width / 2, height / 2);
+        caption.textContent = "Sin punto disponible.";
+        continue;
+      }
+      const values = usable.map(point => point.value);
+      const min = Math.min(...values);
+      const max = Math.max(...values);
+      const padding = Math.max((max - min) * 0.12, sensor.decimals ? 0.5 : 10);
+      const low = unit === "ADC" ? Math.max(0, min - padding) : min - padding;
+      const high = max + padding;
+      const left = Math.max(42, ctx.measureText(number.format(high)).width + 9);
+      const right = width - 12;
+      const top = 10;
+      const bottom = height - 24;
+      const x = time => left + (time - start) / windowMs * (right - left);
+      const y = value => bottom - (value - low) / (high - low) * (bottom - top);
+
+      ctx.fillStyle = "#47636e";
+      ctx.textAlign = "right";
+      for (let i = 0; i < 3; i++) {
+        const value = high - (high - low) * i / 2;
+        const yy = y(value);
+        ctx.strokeStyle = "#d9e6ea";
+        ctx.beginPath(); ctx.moveTo(left, yy); ctx.lineTo(right, yy); ctx.stroke();
+        ctx.fillText(number.format(value), left - 5, yy + 4);
+      }
+      ctx.textAlign = "left";
+      ctx.fillText(clock.format(start), left, height - 6);
+      ctx.textAlign = "right";
+      ctx.fillText(clock.format(end), right, height - 6);
+
+      ctx.save();
+      ctx.beginPath(); ctx.rect(left, top - 6, right - left + 6, bottom - top + 12); ctx.clip();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = 2;
+      let previous = null;
+      let newest = null;
+      for (const point of points) {
+        if (point.time > end) break;
+        if (point.value === null) { previous = null; continue; }
+        const xx = x(point.time);
+        const yy = y(point.value);
+        // Una lectura ausente o una pausa de transmisión corta la línea.
+        if (previous && point.time - previous.time <= gapMs) {
+          ctx.beginPath(); ctx.moveTo(x(previous.time), y(previous.value)); ctx.lineTo(xx, yy); ctx.stroke();
+        }
+        ctx.beginPath(); ctx.arc(xx, yy, 2, 0, 2 * Math.PI); ctx.fill();
+        previous = newest = point;
+      }
+      if (newest) {
+        const xx = x(newest.time);
+        const yy = y(newest.value);
+        if (pulse > 0 && newest.id === lastRow?.id) {
+          ctx.globalAlpha = 0.30 * pulse;
+          ctx.beginPath(); ctx.arc(xx, yy, 5 + (1 - pulse) * 7, 0, 2 * Math.PI); ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+        ctx.beginPath(); ctx.arc(xx, yy, 4.5, 0, 2 * Math.PI); ctx.fill();
+        caption.textContent = "Último punto · " + pointClock.format(newest.time) + " · " + number.format(newest.value) + " " + unit;
+      }
+      ctx.restore();
+    }
+  }
+
+  function setReadings(received, device) {
+    const previousId = lastRow?.id;
+    const byId = new Map(rows.map(row => [row.id, row]));
+    if (lastRow) byId.set(lastRow.id, lastRow);
+    for (const row of received) {
+      const time = Date.parse(row.received_at);
+      if (Number.isFinite(time)) byId.set(row.id, { ...row, time });
+    }
+    const sorted = [...byId.values()].sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
+    lastRow = sorted.at(-1) ?? null;
+    gapMs = 1000 * Math.max(30, device.expected_interval_seconds * 3);
+    showReading(lastRow);
+    const oldEnd = chartEnd;
+    chartEnd = previousId && previousId === lastRow?.id ? oldEnd : Math.max(Date.now(), lastRow?.time ?? 0);
+    rows = sorted.filter(row => row.time >= chartEnd - windowMs);
+    cancelAnimationFrame(chartFrame);
+    if (lastRow && previousId && previousId !== lastRow.id && !reducedMotion.matches && !document.hidden) {
+      const started = performance.now();
+      const animate = now => {
+        const progress = Math.min(1, (now - started) / 500);
+        const end = oldEnd + (chartEnd - oldEnd) * (1 - (1 - progress) ** 3);
+        drawCharts(progress === 1 ? chartEnd : end, 1 - progress);
+        if (progress < 1) chartFrame = requestAnimationFrame(animate);
+      };
+      chartFrame = requestAnimationFrame(animate);
+    } else drawCharts(chartEnd);
+  }
+
+  function resetReadings() {
+    rows = [];
+    lastRow = null;
+    chartEnd = Date.now();
+    cancelAnimationFrame(chartFrame);
+    showReading(null);
+    drawCharts(chartEnd);
+  }
+
+  async function refresh() {
+    clearTimeout(poll);
+    active?.abort();
+    const request = new AbortController();
+    active = request;
+    const timeout = setTimeout(() => request.abort(), 12_000);
+    refreshButton.disabled = true;
+    message.textContent = "";
+    try {
+      const devices = await query("devices", request.signal);
+      if (active !== request || request.signal.aborted) return;
+      logout.hidden = false;
+      const selected = station.value;
+      station.replaceChildren(...devices.map(device => new Option(device.name, device.id)));
+      if (devices.some(device => device.id === selected)) station.value = selected;
+      stationWrap.hidden = !devices.length;
+      const device = devices.find(entry => entry.id === station.value);
+      if (!device) {
+        resetReadings();
+        status.textContent = "Sin estaciones";
+        message.textContent = "Pide al propietario que comparta la estación con tu cuenta.";
+        return;
+      }
+      if (selected !== device.id) resetReadings();
+      const received = await loadRecent(device, request.signal);
+      if (active !== request || request.signal.aborted) return;
+      setReadings(received, device);
+      const age = Date.now() - Date.parse(lastRow?.received_at ?? device.last_received_at);
+      status.textContent = !device.is_active ? "Deshabilitada" : !Number.isFinite(age) ? "Esperando lecturas" :
+        age <= 1000 * Math.max(30, device.expected_interval_seconds * 3) ? "Conectada" : "Sin transmisión reciente";
+    } catch (error) {
+      if (active === request && error !== expiration) {
+        status.textContent = lastRow ? "No se pudo actualizar" : "Lecturas no disponibles";
+        message.textContent = request.signal.aborted ? "La consulta tardó demasiado. Intenta actualizar." :
+          "No se pudieron consultar las lecturas. Revisa tu conexión o actualiza.";
+      }
+    } finally {
+      clearTimeout(timeout);
+      if (active === request) {
+        refreshButton.disabled = false;
+        if (!document.hidden) poll = setTimeout(refresh, 10_000);
+      }
+    }
+  }
+
+  refreshButton.addEventListener("click", refresh);
+  station.addEventListener("change", () => { resetReadings(); void refresh(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearTimeout(poll);
+    else void refresh();
+  });
+  window.addEventListener("resize", () => drawCharts(chartEnd));
+  resetReadings();
+  void refresh();
+</script>
+</body>
+</html>

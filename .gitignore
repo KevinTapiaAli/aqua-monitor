@@ -13,6 +13,9 @@ firmware/config.py
 firmware/certs/
 __pycache__/
 *.pyc
+*.apk
+*.jks
+*.keystore
 *.log
 .DS_Store
 .vercel

@@ -6,6 +6,7 @@ node_modules/
 .npm-cache/
 .env*
 firmware/
+android/
 entregables/
 docs/
 coverage/

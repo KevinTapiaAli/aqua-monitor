@@ -1,4 +1,13 @@
-# Estado actual — 25/11/2026
+# Estado actual — 7/12/2026
+
+- Integración del PR #2 de Diego, head `13d5565`, app Android v0.2. Conserva el origen HTTPS y la autenticación del sitio; no añade tablas ni cambia la ingesta.
+- APK publicada por Diego descargada y SHA-256 comprobado contra el digest de GitHub. Sintaxis JavaScript correcta; sin prueba Android física ni recompilación.
+- Añadido `firmware/main.py`: pausa inicial de diez segundos, ejecución del programa existente, NTP en lugar de confiar en RTC del PC, recuperación con Ctrl+C/NO_AUTOSTART y reinicio tras excepción no controlada. No se instaló en el ESP32 físico.
+- Documentada alimentación mediante power bank USB 5V al micro-USB de la placa. No requiere PC encendido; sí Wi-Fi/Internet. No se modificó el circuito.
+- TypeScript sin emisión/incremental y lint pasan. No se inició servidor local ni simulación. Conservado cambio local previo de `next-env.d.ts`, fuera del commit de integración.
+- Pendiente confirmación física: encendido desde power bank, recepción HTTP 201 reciente, login Android y gráficas/observador. Las migraciones de noviembre para observadores y privacidad ya están en main; verificar aplicación antes de repetirlas.
+
+## Registro de entrega — 25/11/2026
 
 - Entrega actual: tres sensores (temperatura, luz, gas), interpretación de luz 0/1, gas en porcentaje de escala, gráficas continuas, privacidad y documentación del equipo. Humedad se conserva solo por compatibilidad de datos.
 - Next.js y eslint-config-next actualizados a 16.4.6. `npm audit fix --ignore-scripts` aplicó actualizaciones compatibles sin --force; auditoría resultante: cero vulnerabilidades conocidas reportadas en esta fecha.
