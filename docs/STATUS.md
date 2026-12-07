@@ -1,5 +1,16 @@
 # Estado actual — 7/12/2026
 
+## Actualización de gráficas v0.3
+
+- Dashboard: se retiran los tres gráficos pequeños de dos horas. El análisis de línea queda visible, a ancho completo, con selector de temperatura/luz/gas y ventanas de 2/5/10 minutos.
+- Android: ventanas de 2/5/10 minutos, gráfica alta con cuadrícula y horas con segundos, mínimo/máximo y lista de cinco lecturas. Pausas, errores y cambios de calidad interrumpen el trazo; no se inventan puntos. Versión 0.3, código 3.
+- TypeScript, lint y sintaxis JavaScript comprobados. La revisión no equivale a ejecutar la app en un teléfono ni a verificar sensores físicos.
+- Firma de Diego no disponible: nueva firma local excluida de Git. La instalación sobre v0.2 requiere desinstalar la anterior y volver a iniciar sesión, sin borrar datos del servidor.
+- Sin cambios en firmware, base de datos, autenticación ni permisos de estaciones.
+- APK v0.3 compilada con JDK17/SDK36/BuildTools35.0.1. Firma v2/v3 y alineación verificadas; HTML empaquetado idéntico al fuente. SHA-256: `bc0c4d2849d29b07499c73196297ff1313d4443b0d9af2b8d0fd83c623c98a91`. Pendiente instalación y prueba en teléfono físico.
+
+## Integración anterior v0.2
+
 - Integración del PR #2 de Diego, head `13d5565`, app Android v0.2. Conserva el origen HTTPS y la autenticación del sitio; no añade tablas ni cambia la ingesta.
 - APK publicada por Diego descargada y SHA-256 comprobado contra el digest de GitHub. Sintaxis JavaScript correcta; sin prueba Android física ni recompilación.
 - Añadido `firmware/main.py`: pausa inicial de diez segundos, ejecución del programa existente, NTP en lugar de confiar en RTC del PC, recuperación con Ctrl+C/NO_AUTOSTART y reinicio tras excepción no controlada. No se instaló en el ESP32 físico.

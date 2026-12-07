@@ -22,13 +22,13 @@
 
 ## 3. Instalar Android
 
-1. Descargar la [APK v0.2 de Diego](https://github.com/diegocoaquira-source/aqua-monitor/releases/download/android-v0.2/Aqua-Monitor-graficas.apk).
+1. Descargar la [APK v0.3 con gráficas claras](https://github.com/KevinTapiaAli/aqua-monitor/releases/download/android-v0.3/Aqua-Monitor-v0.3.apk). Si está instalada la v0.2 de Diego, desinstalarla primero porque la nueva firma es distinta. Las mediciones de Supabase no se borran.
 2. Android 8 o posterior, conexión a Internet y Android System WebView/Chrome actualizado. Autorizar instalación desde esa fuente únicamente si es necesario.
 3. Iniciar sesión con la misma cuenta del sitio. No se crea otra base de datos ni se configura el token del ESP32 en Android.
 4. Seleccionar la estación. Si no aparece, el propietario debe compartirla con la cuenta observadora desde la web; registrarse no da acceso a estaciones ajenas.
 5. Esperar las actualizaciones, aproximadamente cada diez segundos. La app muestra temperatura y ADC de luz/gas; no interpreta gas como ppm.
 
-La APK conserva la firma de la publicación de Diego. No se recompiló ni se firmó de nuevo en esta integración. Para actualizar instalaciones previas se necesita la misma firma; una compilación local con otra clave no puede instalarse como actualización directa.
+La v0.3 se compila con una nueva firma local, ya que la clave privada de Diego no estaba disponible. Para futuras actualizaciones conservar y respaldar de forma privada `android/build/aqua-debug.jks`.
 
 ## 4. Verificación final con el PC apagado
 

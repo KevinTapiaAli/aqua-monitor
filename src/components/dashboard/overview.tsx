@@ -3,16 +3,15 @@
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useState, type CSSProperties } from "react";
-import { Activity, ArrowUpRight, Bell, ChevronRight, CircleAlert, CircleCheck, RefreshCw, Sun, Thermometer, Wind } from "lucide-react";
+import { Activity, ArrowUpRight, Bell, CircleAlert, CircleCheck, RefreshCw, Sun, Thermometer, Wind } from "lucide-react";
 import { useDevices } from "@/components/layout/device-provider";
-import { useLiveMeasurements, LIVE_HISTORY_MS } from "@/hooks/use-live-measurements";
+import { useLiveMeasurements } from "@/hooks/use-live-measurements";
 import { deviceStatus, statusLabels } from "@/lib/utils/device-status";
 import { formatDate, formatNumber } from "@/lib/utils/format";
 import { parameterInfo, qualityLabels } from "@/config/parameters";
 import { sensorSample } from "@/lib/utils/sensor-analysis";
 import { sensorHealth } from "@/lib/utils/sensor-health";
 import type { Device, QualityStatus } from "@/types/domain";
-import { ReadableSensorPanel } from "./readable-sensor-panel";
 
 const sensors = [
   { parameter: "temperature_c", label: "Temperatura", model: "DS18B20", icon: Thermometer, max: 50, bands: [30, 35] },
@@ -20,10 +19,6 @@ const sensors = [
   { parameter: "gas_adc", label: "Respuesta a gases", model: "MQ-135", icon: Wind, max: 65535, bands: [40000, 50000] },
 ] as const;
 
-const MeasurementChart = dynamic(() => import("@/components/charts/measurement-chart"), {
-  ssr: false,
-  loading: () => <p className="flex h-52 items-center justify-center text-sm text-slate-400">Cargando gráfica…</p>,
-});
 const LiveSensorChart = dynamic(() => import("@/components/charts/live-sensor-chart"), { ssr: false });
 
 type Sensor = typeof sensors[number];
@@ -72,7 +67,6 @@ function StationOverview({ initialDevice }: { initialDevice: Device }) {
   const live = useLiveMeasurements(initialDevice);
   const [actionError, setActionError] = useState("");
   const [busyId, setBusyId] = useState("");
-  const [analysisOpen, setAnalysisOpen] = useState(false);
   const [parameter, setParameter] = useState<Sensor["parameter"]>("temperature_c");
   const status = deviceStatus(live.device, live.now);
   // Los medidores usan la misma recepción para que se vea qué sensores faltaban en ese envío.
@@ -90,11 +84,6 @@ function StationOverview({ initialDevice }: { initialDevice: Device }) {
     status !== "online" ? "Último registro almacenado" :
     hasWarnings ? "Revisar lecturas" : "Recibiendo lecturas";
   const StateIcon = !latest ? Activity : status !== "online" || hasWarnings ? CircleAlert : CircleCheck;
-  const timeWindow = {
-    start: live.now - LIVE_HISTORY_MS,
-    end: live.now,
-    gapMs: Math.max(30, live.device.expected_interval_seconds * 3) * 1000,
-  };
 
   async function acknowledge(id: string) {
     setBusyId(id);
@@ -129,35 +118,24 @@ function StationOverview({ initialDevice }: { initialDevice: Device }) {
     <div className="grid gap-5 md:grid-cols-3">
       {assessments.map((sensor) => {
         const { parameter: key, label, icon: Icon, value, health } = sensor;
-        const unit = parameterInfo[key].unit;
         return <section key={key} className="min-w-0 space-y-3" aria-label={label}>
           <h2 className="flex items-center gap-2 text-base font-semibold"><Icon size={18} className="text-slate-300" aria-hidden="true" />{label}</h2>
           <Gauge sensor={sensor} value={value} quality={latest?.quality[key]} />
-          <div className="monitor-card px-3 py-4 sm:px-4">
-            <Link href={`/dashboard/history#historial-${key}`} aria-label={`Abrir el historial de ${label}`} className="flex items-center justify-between gap-2 rounded text-base font-semibold hover:text-sky-200">
-              Historial · últimas 2 h <ChevronRight className="shrink-0" size={17} aria-hidden="true" />
-            </Link>
-            <p className="mt-2 pl-2 text-xs text-slate-300">{unit}</p>
-            <MeasurementChart rows={live.rows} parameter={key} unit={unit} timeWindow={timeWindow} />
-          </div>
           {health && <p className="text-xs text-amber-200">{health.title}</p>}
         </section>;
       })}
     </div>
 
-    <details className="monitor-card p-4" onToggle={(event) => setAnalysisOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer font-semibold">Análisis por sensor</summary>
-      {analysisOpen && <div className="monitor-analysis mt-4 space-y-4 rounded-xl bg-slate-100 p-3 text-slate-800 sm:p-4">
+    <section className="monitor-card p-4" aria-label="Evolución por sensor">
+      <h2 className="font-semibold">Evolución por sensor</h2>
+      <p className="mt-1 text-sm text-slate-300">Elige un sensor para ver cómo cambia su lectura con el tiempo.</p>
+      <div className="monitor-analysis mt-4 space-y-4 rounded-xl bg-slate-100 p-3 text-slate-800 sm:p-4">
         <label className="max-w-56">Sensor<select value={parameter} onChange={(event) => setParameter(event.target.value as Sensor["parameter"])}>
           {sensors.map((sensor) => <option key={sensor.parameter} value={sensor.parameter}>{sensor.label}</option>)}
         </select></label>
-        {parameter === "temperature_c" ? <LiveSensorChart parameter={parameter} rows={live.rows} intervalSeconds={live.device.expected_interval_seconds} connected={connected} /> :
-          <ReadableSensorPanel key={parameter} parameter={parameter} rows={live.rows} intervalSeconds={live.device.expected_interval_seconds} connected={connected} />}
-        {parameter !== "temperature_c" && <details className="panel"><summary className="cursor-pointer font-semibold">Ver análisis original en ADC</summary>
-          <LiveSensorChart key={parameter} parameter={parameter} rows={live.rows} intervalSeconds={live.device.expected_interval_seconds} connected={connected} />
-        </details>}
-      </div>}
-    </details>
+        <LiveSensorChart key={parameter} parameter={parameter} rows={live.rows} intervalSeconds={live.device.expected_interval_seconds} connected={connected} />
+      </div>
+    </section>
 
     <details className="monitor-card p-4">
       <summary className="cursor-pointer font-semibold">Alertas pendientes ({live.alerts.length})</summary>

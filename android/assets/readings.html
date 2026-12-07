@@ -25,9 +25,10 @@
   h2 { font-size: 1rem; font-weight: 650; }
   .numbers { text-align: right; }
   .chart { margin-top: 0.75rem; }
-  canvas { display: block; width: 100%; height: 8.25rem; }
+  canvas { display: block; width: 100%; height: 17rem; }
+  .summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; margin-top: 1rem; font-size: 0.85rem; }
   .small { display: block; font-size: 0.82rem; font-weight: 400; color: #47636e; margin-top: 0.25rem; }
-  .value { font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .value { font-size: 1.8rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
   #message:not(:empty) { background: #fff4e6; color: #6e3e17; margin: 0.75rem 0; padding: 0.75rem; border-radius: 0.55rem; }
   :focus-visible { outline: 3px solid #1492ab; outline-offset: 2px; }
 </style>
@@ -42,7 +43,9 @@
     <button id="refresh" type="button">Actualizar</button>
   </div>
   <p id="message" role="alert"></p>
-  <p class="small" style="margin:0.9rem 0 0.65rem">Historial de los últimos 30 minutos · Hora de Bolivia</p>
+  <label for="window" style="margin-top:1rem">Ventana de las gráficas</label>
+  <select id="window"><option value="2">2 minutos</option><option value="5">5 minutos</option><option value="10">10 minutos</option></select>
+  <p class="small" style="margin:0.9rem 0 0.65rem">Evolución de lecturas reales · Hora de Bolivia. Las pausas interrumpen la línea.</p>
   <section class="sensor">
     <div class="reading"><div><h2>Temperatura</h2><span class="small">DS18B20</span></div><div class="numbers"><span class="value" id="temperature_c">—</span><span class="small" id="temperature_c-quality">Sin lectura</span></div></div>
     <figure class="chart"><canvas id="temperature_c-chart" role="img" aria-label="Historial de temperatura"></canvas><figcaption class="small" id="temperature_c-point"></figcaption></figure>
@@ -66,21 +69,34 @@
   const message = document.getElementById("message");
   const last = document.getElementById("last");
   const date = new Intl.DateTimeFormat("es-BO", { dateStyle: "short", timeStyle: "medium", timeZone: "America/La_Paz" });
-  const clock = new Intl.DateTimeFormat("es-BO", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/La_Paz" });
   const pointClock = new Intl.DateTimeFormat("es-BO", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "America/La_Paz" });
   const qualityLabels = { ok: "Lectura válida", uncalibrated: "Lectura original", out_of_range: "Fuera de rango", sensor_error: "Error de sensor", missing: "Sin lectura" };
   const expiration = Symbol("expired");
   const sensors = [
-    { key: "temperature_c", unit: "°C", decimals: 1, color: "#a84319" },
-    { key: "light_adc", unit: "ADC", decimals: 0, color: "#146471" },
-    { key: "gas_adc", unit: "ADC", decimals: 0, color: "#5252a4" },
+    { key: "temperature_c", unit: "°C", decimals: 2, color: "#d97706" },
+    { key: "light_adc", unit: "ADC", decimals: 0, color: "#059669" },
+    { key: "gas_adc", unit: "ADC", decimals: 0, color: "#7c3aed" },
   ].map(sensor => ({
     ...sensor,
     number: new Intl.NumberFormat("es-BO", { maximumFractionDigits: sensor.decimals }),
     canvas: document.getElementById(sensor.key + "-chart"),
     caption: document.getElementById(sensor.key + "-point"),
   }));
-  const windowMs = 30 * 60_000;
+  const historyMs = 10 * 60_000;
+  let windowMs = 2 * 60_000;
+  for (const sensor of sensors) {
+    const summary = document.createElement("div");
+    summary.className = "summary";
+    sensor.canvas.parentElement.before(summary);
+    sensor.summary = summary;
+    const details = document.createElement("details");
+    const title = document.createElement("summary");
+    title.textContent = "Últimas lecturas";
+    const list = document.createElement("ul");
+    details.append(title, list);
+    sensor.canvas.parentElement.after(details);
+    sensor.list = list;
+  }
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let rows = [];
   let lastRow = null;
@@ -120,7 +136,7 @@
   async function loadRecent(device, signal) {
     const stationTime = Date.parse(device.last_received_at);
     const until = Math.max(Date.now(), Number.isFinite(stationTime) ? stationTime : 0) + 1000;
-    const since = Math.max(until - windowMs, rows.at(-1)?.time ?? 0);
+    const since = Math.max(until - historyMs, rows.at(-1)?.time ?? 0);
     const params = new URLSearchParams({
       device_id: device.id, from: new Date(since).toISOString(), to: new Date(until).toISOString(), limit: "500",
     });
@@ -151,19 +167,26 @@
       if (!ctx) continue;
       ctx.scale(scale, scale);
       ctx.font = "11px system-ui, sans-serif";
-      const points = rows.filter(row => row.time >= start)
+      const points = rows.filter(row => row.time >= start && row.time <= end)
         .map(row => ({ ...row, value: readingValue(row, sensor) }));
       const usable = points.filter(point => point.value !== null);
+      sensor.list.replaceChildren(...points.slice(-5).reverse().map(point => {
+        const item = document.createElement("li");
+        item.textContent = pointClock.format(point.time) + " · " + (point.value === null ? "Sin lectura" : number.format(point.value) + " " + unit);
+        return item;
+      }));
       if (!usable.length) {
         ctx.fillStyle = "#47636e";
         ctx.textAlign = "center";
         ctx.fillText("Sin lecturas en este periodo", width / 2, height / 2);
         caption.textContent = "Sin punto disponible.";
+        sensor.summary.textContent = "Mínima: — · Máxima: —";
         continue;
       }
       const values = usable.map(point => point.value);
       const min = Math.min(...values);
       const max = Math.max(...values);
+      sensor.summary.textContent = "Mínima: " + number.format(min) + " " + unit + " · Máxima: " + number.format(max) + " " + unit;
       const padding = Math.max((max - min) * 0.12, sensor.decimals ? 0.5 : 10);
       const low = unit === "ADC" ? Math.max(0, min - padding) : min - padding;
       const high = max + padding;
@@ -174,19 +197,25 @@
       const x = time => left + (time - start) / windowMs * (right - left);
       const y = value => bottom - (value - low) / (high - low) * (bottom - top);
 
+      ctx.fillStyle = "#f8fbfd";
+      ctx.fillRect(left, top, right - left, bottom - top);
+
       ctx.fillStyle = "#47636e";
       ctx.textAlign = "right";
-      for (let i = 0; i < 3; i++) {
-        const value = high - (high - low) * i / 2;
+      for (let i = 0; i < 5; i++) {
+        const value = high - (high - low) * i / 4;
         const yy = y(value);
         ctx.strokeStyle = "#d9e6ea";
         ctx.beginPath(); ctx.moveTo(left, yy); ctx.lineTo(right, yy); ctx.stroke();
         ctx.fillText(number.format(value), left - 5, yy + 4);
       }
-      ctx.textAlign = "left";
-      ctx.fillText(clock.format(start), left, height - 6);
-      ctx.textAlign = "right";
-      ctx.fillText(clock.format(end), right, height - 6);
+      for (let i = 0; i <= 2; i++) {
+        const time = start + windowMs * i / 2;
+        ctx.textAlign = i === 0 ? "left" : i === 2 ? "right" : "center";
+        ctx.fillText(pointClock.format(time), x(time), height - 6);
+        ctx.strokeStyle = "#edf2f6";
+        ctx.beginPath(); ctx.moveTo(x(time), top); ctx.lineTo(x(time), bottom); ctx.stroke();
+      }
 
       ctx.save();
       ctx.beginPath(); ctx.rect(left, top - 6, right - left + 6, bottom - top + 12); ctx.clip();
@@ -201,7 +230,7 @@
         const xx = x(point.time);
         const yy = y(point.value);
         // Una lectura ausente o una pausa de transmisión corta la línea.
-        if (previous && point.time - previous.time <= gapMs) {
+        if (previous && point.time - previous.time <= gapMs && point.quality?.[sensor.key] === previous.quality?.[sensor.key]) {
           ctx.beginPath(); ctx.moveTo(x(previous.time), y(previous.value)); ctx.lineTo(xx, yy); ctx.stroke();
         }
         ctx.beginPath(); ctx.arc(xx, yy, 2, 0, 2 * Math.PI); ctx.fill();
@@ -235,8 +264,9 @@
     gapMs = 1000 * Math.max(30, device.expected_interval_seconds * 3);
     showReading(lastRow);
     const oldEnd = chartEnd;
-    chartEnd = previousId && previousId === lastRow?.id ? oldEnd : Math.max(Date.now(), lastRow?.time ?? 0);
-    rows = sorted.filter(row => row.time >= chartEnd - windowMs);
+    const latestTime = lastRow?.time ?? Date.now();
+    chartEnd = Date.now() - latestTime <= gapMs ? Math.max(Date.now(), latestTime) : latestTime;
+    rows = sorted.filter(row => row.time >= chartEnd - historyMs);
     cancelAnimationFrame(chartFrame);
     if (lastRow && previousId && previousId !== lastRow.id && !reducedMotion.matches && !document.hidden) {
       const started = performance.now();
@@ -305,6 +335,11 @@
   }
 
   refreshButton.addEventListener("click", refresh);
+  document.getElementById("window").addEventListener("change", event => {
+    windowMs = Number(event.target.value) * 60_000;
+    cancelAnimationFrame(chartFrame);
+    drawCharts(chartEnd);
+  });
   station.addEventListener("change", () => { resetReadings(); void refresh(); });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) clearTimeout(poll);

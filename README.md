@@ -1,10 +1,22 @@
 # Aqua Monitor — Monitoreo ambiental IoT
 
+## Gráficas claras en web y Android v0.3 — 7/12/2026
+
+El dashboard muestra el análisis amplio directamente, con selector de sensor y ventanas de **2, 5 y 10 minutos**, última lectura, mínima, máxima y tabla de lecturas. Se retiraron las tres gráficas pequeñas de dos horas que comprimían los datos como rayas verticales. Los indicadores superiores y el historial completo se conservan.
+
+Android v0.3 incorpora gráficas de línea más altas, las mismas ventanas cortas, mínimo/máximo y últimas cinco lecturas. Temperatura en °C; luz y gas en ADC (señal eléctrica, no lux ni ppm). No se suavizan ni inventan valores y las pausas cortan la línea.
+
+- [Descargar APK v0.3](https://github.com/KevinTapiaAli/aqua-monitor/releases/download/android-v0.3/Aqua-Monitor-v0.3.apk).
+- [Instalación y firma de Android](android/README.md).
+- [Dashboard publicado](https://aqua-monitor-gamma.vercel.app/dashboard).
+
+La firma privada de Diego no estaba en el repositorio. La nueva APK se firma localmente: para pasar desde su v0.2 hay que desinstalar la app anterior, instalar v0.3 e iniciar sesión otra vez. Los datos almacenados en Supabase permanecen. La clave local de compilación debe respaldarse fuera de Git para próximas actualizaciones.
+
 ## Android y funcionamiento con power bank — 7 de diciembre de 2026
 
-Se integra el PR #2 de Diego (`aqua-android-graficas`): aplicación Android 8+ con sesión del sitio, estaciones autorizadas y gráficas de temperatura, luz y gas. Consulta cada diez segundos e incluye treinta minutos de historial. La app publicada v0.2 muestra luz y gas en ADC; la web ofrece además sus interpretaciones. No se presentan como valores calibrados ni concentración química.
+Se integró el PR #2 de Diego (`aqua-android-graficas`): aplicación Android 8+ con sesión del sitio, estaciones autorizadas y gráficas de temperatura, luz y gas. La versión original v0.2 consultaba cada diez segundos e incluía treinta minutos de historial. La actualización v0.3 descrita arriba conserva la frecuencia y cambia la presentación. No se presentan como valores calibrados ni concentración química.
 
-- [Instalar APK v0.2 publicada por Diego](https://github.com/diegocoaquira-source/aqua-monitor/releases/download/android-v0.2/Aqua-Monitor-graficas.apk).
+- [Versión anterior v0.2 publicada por Diego (referencia histórica)](https://github.com/diegocoaquira-source/aqua-monitor/releases/download/android-v0.2/Aqua-Monitor-graficas.apk).
 - [Código y compilación Android](android/README.md).
 - [Guía paso a paso: power bank, arranque y demostración](docs/ARRANQUE_AUTONOMO.md).
 - [Archivo main.py para el arranque automático](firmware/main.py).
